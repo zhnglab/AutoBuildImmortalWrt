@@ -6,6 +6,8 @@ version=${DISTRIB_RELEASE:-}
 description="Mz.Wrt $version by Mr.Zhang"
 uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
 
+sed -i 's|^root:[^:]*:|root:$1$mzwrt888$wmOqyW6gvmkC5S/VRQnKl.:|' /etc/shadow || exit 1
+
 # Set the factory SSID on access points.
 for iface in $(uci -q show wireless | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
     [ "$(uci -q get "$iface.mode")" = ap ] || continue
