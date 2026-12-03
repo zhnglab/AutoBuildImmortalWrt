@@ -4,25 +4,37 @@ source shell/switch_repository.sh
 # 该文件实际为imagebuilder容器内的build.sh
 
 #echo "✅ 你选择了第三方软件包：$CUSTOM_PACKAGES"
-# 下载 run 文件仓库
-echo "🔄 正在同步第三方软件仓库 Cloning run file repo..."
-git clone --depth=1 https://github.com/wukongdaily/store.git /tmp/store-run-repo
+case "${CPU_FAMILY:-arm64}" in
+    mt7621)
+        # MT7621 can ship the shop without the QuickStart home page.
+        CUSTOM_PACKAGES="luci-app-store"
+        sh shell/prepare-portable-store.sh ipk || exit 1
+        ;;
+    arm32)
+        # Keep native target repositories for arch-specific QuickStart dependencies.
+        sh shell/prepare-portable-store.sh ipk || exit 1
+        ;;
+    arm64)
+        # 下载 run 文件仓库
+        echo "🔄 正在同步第三方软件仓库 Cloning run file repo..."
+        git clone --depth=1 https://github.com/wukongdaily/store.git /tmp/store-run-repo
 
-# 拷贝 run/arm64 下所有 run 文件和ipk文件 到 extra-packages 目录
-mkdir -p /home/build/immortalwrt/extra-packages
-cp -r /tmp/store-run-repo/run/arm64/* /home/build/immortalwrt/extra-packages/
+        # 拷贝 run/arm64 下所有 run 文件和ipk文件 到 extra-packages 目录
+        mkdir -p /home/build/immortalwrt/extra-packages
+        cp -r /tmp/store-run-repo/run/arm64/* /home/build/immortalwrt/extra-packages/
 
-echo "✅ Run files copied to extra-packages:"
-ls -lh /home/build/immortalwrt/extra-packages/*.run
-# 解压并拷贝ipk到packages目录
-sh shell/prepare-packages.sh
-ls -lah /home/build/immortalwrt/packages/
-# 添加架构优先级信息
-sed -i '1i\
+        echo "✅ Run files copied to extra-packages:"
+        ls -lh /home/build/immortalwrt/extra-packages/*.run
+        # 解压并拷贝ipk到packages目录
+        sh shell/prepare-packages.sh
+        ls -lah /home/build/immortalwrt/packages/
+        # 添加架构优先级信息
+        sed -i '1i\
 arch aarch64_generic 10\n\
 arch aarch64_cortex-a53 15' repositories.conf
-
-
+        ;;
+    *) echo "Unknown target CPU: $CPU_FAMILY" >&2; exit 1 ;;
+esac
 
 # yml 传入的路由器型号 PROFILE
 echo "Building for profile: $PROFILE"
@@ -38,8 +50,6 @@ pppoe_account=${PPPOE_ACCOUNT}
 pppoe_password=${PPPOE_PASSWORD}
 EOF
 
-echo "cat pppoe-settings"
-cat /home/build/immortalwrt/files/etc/config/pppoe-settings
 
 # 输出调试信息
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Starting build process..."
@@ -63,18 +73,11 @@ PACKAGES="$PACKAGES luci-i18n-filemanager-zh-cn"
 
 # 第三方软件包 合并
 # ======== shell/custom-packages.sh =======
-if [ "$PROFILE" = "glinet_gl-axt1800" ] || [ "$PROFILE" = "glinet_gl-ax1800" ]; then
-    # 这2款 暂时不支持第三方插件的集成 snapshot版本太高 opkg换成apk包管理器 6.12内核 
-    echo "Model:$PROFILE not support third-parted packages"
-    PACKAGES="$PACKAGES -luci-i18n-diskman-zh-cn luci-i18n-homeproxy-zh-cn"
-else
-    echo "Other Model:$PROFILE"
-    PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
-fi
+PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
 
 # 判断是否需要编译 Docker 插件
 if [ "$INCLUDE_DOCKER" = "yes" ]; then
-    PACKAGES="$PACKAGES luci-i18n-dockerman-zh-cn"
+    PACKAGES="$PACKAGES docker dockerd luci-i18n-dockerman-zh-cn"
     echo "Adding package: luci-i18n-dockerman-zh-cn"
 fi
 

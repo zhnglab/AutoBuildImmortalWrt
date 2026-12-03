@@ -1,0 +1,45 @@
+#!/bin/sh
+# LuCI and SSH use the release built into this image. Keep the distribution ID and revision.
+. /etc/openwrt_release
+version=${DISTRIB_RELEASE:-}
+[ -n "$version" ] || exit 1
+description="Mz.Wrt $version by Mr.Zhang"
+uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
+
+# Keep the AP SSID used by the original ARM images. Leave station uplinks alone.
+for iface in $(uci -q show wireless | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
+    [ "$(uci -q get "$iface.mode")" = ap ] || continue
+    uci set "$iface.ssid=MzWRT" || exit 1
+done
+[ ! -f /etc/config/wireless ] || uci commit wireless || exit 1
+
+# Use an atomic replacement of the real file, preserving release-file symlinks.
+update_release() {
+    local path tmp
+    path=$(readlink -f "$1") || return 1
+    tmp=$(mktemp "$path.XXXXXX") || return 1
+    shift
+    if awk -v desc="$description" -v fields="$*" '
+        BEGIN { n = split(fields, keys, " "); for (i=1; i<=n; i++) key[keys[i]]=1 }
+        { name=$0; sub(/=.*/, "", name); if (!(name in key)) print }
+        END { for (i=1; i<=n; i++) printf "%s=\042%s\042\n", keys[i], desc }
+    ' "$path" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$path"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+update_release /etc/openwrt_release DISTRIB_DESCRIPTION || exit 1
+[ ! -f /usr/lib/os-release ] || update_release /usr/lib/os-release PRETTY_NAME OPENWRT_RELEASE || exit 1
+
+cat > /etc/banner <<'ART'
+      __  __            ______
+     |  \/  |          |___  /
+     | \  / | _ __        / /
+     | |\/| || '__|      / /
+     | |  | || |     _  / /__
+     |_|  |_||_|    (_)|_____|
+
+ART
+printf '      %s\n      OpenWrt powered firmware for daily routing\n      ------------------------------------------\n' "$description" >> /etc/banner
+

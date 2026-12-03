@@ -492,11 +492,6 @@ on:
         description: "请设置路由器的管理地址 格式:192.168.x.1 或 10.x.x.1"
         required: true
         default: "192.168.88.1"
-      enable_store:
-        description: "集成 store 商店"
-        required: false
-        type: boolean
-        default: true
       include_docker:
         description: |
           是否编译 Docker 插件
@@ -533,6 +528,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      - name: Include Mz.Wrt first-boot branding
+        run: cp files/etc/uci-defaults/99-zz-mzwrt-brand glinet/
+
       - name: Set executable permissions
         run: |
           chmod +x ${{ github.workspace }}/mediatek-filogic/build25.sh
@@ -553,21 +551,12 @@ jobs:
               exit 1
             fi
           fi
-      - name: Enable Store integration
-        run: |
-          if [ "${{ github.event.inputs.enable_store }}" == "true" ]; then
-            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-store"' >> shell/apk-custom-packages.sh
-            echo "✅ 已追加 luci-app-store"
-          else
-            echo "❎ 未启用 luci-app-store"
-          fi
-      
-    
       - name: Build Wireless ImmortalWrt 25.12.x
         run: | 
           profile="${{ github.event.inputs.profile }}"
           echo "Building for profile: $profile"
           include_docker="${{ github.event.inputs.include_docker }}"
+          cpu_family=arm64
           # 默认平台
           echo "platform=mediatek/filogic" >> $GITHUB_ENV
 
@@ -585,6 +574,7 @@ jobs:
           if [[ "$profile" =~ ^($mt7621_models)$ ]]; then
               case_tag="ramips-mt7621-openwrt-25.12.2"
               case_platform="ramips/mt7621"
+              cpu_family=mt7621
           fi
 
           # 读取 bcm53xx/generic 机型文件
@@ -593,6 +583,7 @@ jobs:
           if [[ "$profile" =~ ^($bcm53xx_models)$ ]]; then
               case_tag="bcm53xx-generic-openwrt-25.12.2"
               case_platform="bcm53xx/generic"
+              cpu_family=arm32
           fi
 
           # 判断机型
@@ -600,6 +591,7 @@ jobs:
               glinet_gl-b2200)
                   # 虽然它是高通ipq40xx平台 但由于都是gl机型 故放在一起 找起来方便
                   tag=ipq40xx-generic-openwrt-25.12.2
+                  cpu_family=arm32
                   echo "platform=ipq40xx/generic" >> $GITHUB_ENV
                   ;;
               glinet_gl-axt1800|glinet_gl-ax1800)
@@ -639,13 +631,20 @@ jobs:
                   ;;
             esac
           
+            echo "cpu_family=$cpu_family" >> "$GITHUB_ENV"
+            arch_mount=()
+            if [[ "$cpu_family" == arm64 && "$tag" != *25.12* && "$tag" != *snapshot* ]]; then
+                arch_mount=(-v "$GITHUB_WORKSPACE/arch/arch.conf:/home/build/immortalwrt/files/etc/opkg/arch.conf")
+            fi
             docker run --rm -i \
               --user root \
+              "${arch_mount[@]}" \
               -v "${{ github.workspace }}/bin:/home/build/immortalwrt/bin" \
               -v "${{ github.workspace }}/glinet:/home/build/immortalwrt/files/etc/uci-defaults" \
               -v "${{ github.workspace }}/custom:/home/build/immortalwrt/files/etc/config" \
               -v "${{ github.workspace }}/shell:/home/build/immortalwrt/shell" \
               -v "${{ github.workspace }}/mediatek-filogic/build25.sh:/home/build/immortalwrt/build.sh" \
+              -e CPU_FAMILY="$cpu_family" \
               -e PROFILE=$profile \
               -e INCLUDE_DOCKER=$include_docker \
               -e ENABLE_PPPOE=${{ inputs.enable_pppoe }} \
@@ -653,6 +652,9 @@ jobs:
               -e PPPOE_PASSWORD=${{ inputs.pppoe_password }} \
             immortalwrt/imagebuilder:$tag /bin/bash /home/build/immortalwrt/build.sh
           
+
+      - name: Verify wireless firmware packages
+        run: sh shell/check-mzwrt-manifest.sh "bin/targets/${{ env.platform }}" lite "${{ inputs.include_docker }}" 25 "${{ env.cpu_family }}"
 
       - name: Create info
         run: |
