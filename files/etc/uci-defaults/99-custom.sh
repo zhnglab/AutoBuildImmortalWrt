@@ -3,7 +3,6 @@
 LOGFILE="/etc/config/uci-defaults-log.txt"
 echo "Starting MzWrt defaults at $(date)" >> "$LOGFILE"
 
-uci set system.@system[0].hostname='MzWrt'
 uci set firewall.@zone[1].input='ACCEPT'
 
 uci add dhcp domain
@@ -17,103 +16,97 @@ else
     echo "PPPoE settings file not found. Skipping." >> "$LOGFILE"
 fi
 
-ifnames=""
-for iface in /sys/class/net/*; do
-    iface_name=$(basename "$iface")
-    if [ -e "$iface/device" ] && echo "$iface_name" | grep -Eq '^eth|^en'; then
-        ifnames="$ifnames $iface_name"
+# Apply roles only to ordinary Ethernet ports. Preserve switch/VLAN topologies.
+configure_ports() {
+    local path port ports count wan bridge section member pool key
+    ports=""
+    count=0
+    for path in /sys/class/net/*; do
+        [ ! -e "$path/dsa" ] && [ -z "$(cat "$path/phys_switch_id" 2>/dev/null)" ] || return 0
+        [ -e "$path/device" ] && [ "$(cat "$path/type" 2>/dev/null)" = 1 ] || continue
+        [ ! -d "$path/wireless" ] && [ ! -e "$path/phy80211" ] || continue
+        port=${path##*/}
+        case "$port" in eth[0-9]*|en[a-zA-Z0-9]*) ;; *) return 0 ;; esac
+        if [ -L "$path/master" ]; then
+            [ "$(basename "$(readlink "$path/master")")" = br-lan ] || return 0
+        fi
+        ports="${ports:+$ports }$port"
+        count=$((count + 1))
+    done
+    [ "$count" -gt 0 ] || return 0
+    [ "$(uci -q get network.lan)" = interface ] || return 0
+    uci show network | grep -Eq "=(bridge-vlan|switch|switch_vlan)$|\.type='(8021q|8021ad|bonding)'" && return 0
+    bridge=""
+    for section in $(uci show network | sed -n 's/^\(network\.[^.]*\)=device$/\1/p'); do
+        [ "$(uci -q get "$section.name")" = br-lan ] || continue
+        [ -z "$bridge" ] && [ "$(uci -q get "$section.type")" = bridge ] || return 0
+        bridge=$section
+    done
+    for member in $(uci -q get "$bridge.ports") $(uci -q get network.lan.device) $(uci -q get network.lan.ifname); do
+        case " $ports " in *" $member "*) continue ;; esac
+        [ "$member" = br-lan ] && continue
+        # A generic single-NIC x86 image can still name an absent eth1 in factory defaults.
+        if [ "$count" = 1 ] && printf '%s\n' "$member" | grep -Eq '^eth[0-9]+$' && [ ! -e "/sys/class/net/$member" ]; then
+            continue
+        fi
+        return 0
+    done
+
+    wan=""
+    if [ "$count" -gt 1 ]; then
+        case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+            radxa,e20c|friendlyarm,nanopi-r5c) wan=eth1 ;;
+            *) wan=eth0 ;;
+        esac
+        case " $ports " in *" $wan "*) ;; *) return 0 ;; esac
     fi
-done
-ifnames=$(echo "$ifnames" | awk '{$1=$1};1')
-count=$(echo "$ifnames" | wc -w)
+    if [ -z "$bridge" ]; then
+        bridge=$(uci add network device) || return 1
+        bridge="network.$bridge"
+        uci set "$bridge.type=bridge" && uci set "$bridge.name=br-lan" || return 1
+    fi
+    uci -q delete "$bridge.ports"
+    for port in $ports; do
+        [ "$port" = "$wan" ] || uci add_list "$bridge.ports=$port" || return 1
+    done
+    uci -q delete network.lan.ifname
+    uci -q delete network.lan.type
+    uci set network.lan.device=br-lan || return 1
 
-echo "Detected physical interfaces: $ifnames" >> "$LOGFILE"
-echo "Interface count: $count" >> "$LOGFILE"
-
-board_name=$(cat /tmp/sysinfo/board_name 2>/dev/null || echo "unknown")
-case "$board_name" in
-    "radxa,e20c"|"friendlyarm,nanopi-r5c")
-        wan_ifname="eth1"
-        lan_ifnames="eth0"
-        ;;
-    *)
-        wan_ifname=$(echo "$ifnames" | awk '{print $1}')
-        lan_ifnames=$(echo "$ifnames" | cut -d ' ' -f2-)
-        ;;
-esac
-
-if [ "$count" -eq 1 ]; then
-    uci set network.lan.proto='dhcp'
-    uci -q delete network.lan.ipaddr
-    uci -q delete network.lan.netmask
-    uci -q delete network.lan.gateway
-    uci -q delete network.lan.dns
-elif [ "$count" -gt 1 ]; then
-    uci set network.wan=interface
-    uci set network.wan.device="$wan_ifname"
-    uci set network.wan.proto='dhcp'
-    uci set network.wan6=interface
-    uci set network.wan6.device="$wan_ifname"
-    uci set network.wan6.proto='dhcpv6'
-
-    section=$(uci show network | awk -F '[.=]' '/\.@?device\[[0-9]+\]\.name=.br-lan.$/ {print $2; exit}')
-    if [ -n "$section" ]; then
-        uci -q delete "network.$section.ports"
-        for port in $lan_ifnames; do
-            uci add_list "network.$section.ports"="$port"
+    if [ "$count" -eq 1 ]; then
+        uci set network.lan.proto=dhcp || return 1
+        for key in ipaddr netmask broadcast gateway dns; do uci -q delete "network.lan.$key"; done
+        for section in wan wan6; do
+            member=$(uci -q get "network.$section.device" || uci -q get "network.$section.ifname")
+            case "$member" in "$ports"|br-lan|@wan) uci -q delete "network.$section" ;; esac
         done
+        for pool in $(uci -q show dhcp | sed -n 's/^\(dhcp\.[^.]*\)=dhcp$/\1/p'); do
+            [ "$(uci -q get "$pool.interface")" = lan ] || continue
+            uci set "$pool.ignore=1" && uci set "$pool.ra=disabled" && uci set "$pool.dhcpv6=disabled" && uci set "$pool.ndp=disabled" || return 1
+        done
+        return 0
     fi
-
-    IP_VALUE_FILE="/etc/config/custom_router_ip.txt"
-    if [ -s "$IP_VALUE_FILE" ]; then
-        CUSTOM_IP=$(cat "$IP_VALUE_FILE")
-    else
-        CUSTOM_IP="192.168.88.1"
-    fi
-    uci set network.lan.proto='static'
-    uci set network.lan.ipaddr="$CUSTOM_IP"
-    uci set network.lan.netmask='255.255.255.0'
-
+    for section in wan wan6; do
+        uci set "network.$section=interface" && uci set "network.$section.device=$wan" || return 1
+        uci -q delete "network.$section.ifname"
+    done
+    uci set network.wan.proto=dhcp && uci set network.wan6.proto=dhcpv6 || return 1
+    CUSTOM_IP=$(cat /etc/config/custom_router_ip.txt 2>/dev/null)
+    uci set network.lan.proto=static && uci set "network.lan.ipaddr=${CUSTOM_IP:-192.168.88.1}" && uci set network.lan.netmask=255.255.255.0 || return 1
     if [ "$enable_pppoe" = "yes" ]; then
-        uci set network.wan.proto='pppoe'
-        uci set network.wan.username="$pppoe_account"
-        uci set network.wan.password="$pppoe_password"
-        uci set network.wan.peerdns='1'
-        uci set network.wan.auto='1'
-        uci set network.wan6.proto='none'
+        uci set network.wan.proto=pppoe && uci set "network.wan.username=$pppoe_account" &&
+        uci set "network.wan.password=$pppoe_password" && uci set network.wan.peerdns=1 &&
+        uci set network.wan.auto=1 && uci set network.wan6.proto=none || return 1
     fi
-fi
+    return 0
+}
+configure_ports || exit 1
+
 
 uci -q delete ttyd.@ttyd[0].interface
 uci set dropbear.@dropbear[0].Interface=''
 uci commit
 
-FILE_PATH="/etc/openwrt_release"
-release_version=""
-if [ -f "$FILE_PATH" ]; then
-    release_version=$(sed -n "s/^DISTRIB_RELEASE='\([^']*\)'.*/\1/p" "$FILE_PATH")
-fi
-if [ -z "$release_version" ] && [ -f /usr/lib/os-release ]; then
-    release_version=$(sed -n 's/^VERSION_ID="\{0,1\}\([^" ]*\)"\{0,1\}$/\1/p' /usr/lib/os-release)
-fi
-[ -n "$release_version" ] || release_version="unknown"
-NEW_DESCRIPTION="ImmortalWrt ${release_version} By Mr.Zhang"
-
-if [ -f "$FILE_PATH" ]; then
-    sed -i "s/DISTRIB_DESCRIPTION='[^']*'/DISTRIB_DESCRIPTION='$NEW_DESCRIPTION'/" "$FILE_PATH"
-fi
-
-OS_RELEASE="/usr/lib/os-release"
-if [ -f "$OS_RELEASE" ]; then
-    if grep -q '^PRETTY_NAME=' "$OS_RELEASE"; then
-        sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"$NEW_DESCRIPTION\"|" "$OS_RELEASE"
-    else
-        echo "PRETTY_NAME=\"$NEW_DESCRIPTION\"" >> "$OS_RELEASE"
-    fi
-    if grep -q '^OPENWRT_RELEASE=' "$OS_RELEASE"; then
-        sed -i "s|^OPENWRT_RELEASE=.*|OPENWRT_RELEASE=\"$NEW_DESCRIPTION\"|" "$OS_RELEASE"
-    fi
-fi
 
 if [ -f /usr/lib/lua/luci/controller/advancedplus.lua ]; then
     sed -i '/\/usr\/bin\/zsh/d' /etc/profile

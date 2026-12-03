@@ -23,7 +23,7 @@ on:
       profile:
         description: "固件根分区大小（MB）"
         required: true
-        default: "1024"
+        default: "4096"
       include_docker:
         description: "是否集成 Docker"
         required: true
@@ -94,11 +94,7 @@ jobs:
       - name: Verify MzWrt packages
         shell: bash
         run: |
-          manifest=$(find bin/targets/x86/64 -type f -name '*.manifest' | head -n1)
-          test -n "$manifest" || { echo "没有生成 manifest"; exit 1; }
-          for package in luci-app-store luci-app-openclash luci-app-passwall luci-app-turboacc luci-app-partexp luci-theme-argon; do
-            grep -E "^${package}([[:space:]]|$)" "$manifest" || { echo "固件缺少 ${package}"; exit 1; }
-          done
+          sh shell/check-mzwrt-manifest.sh bin/targets/x86/64 full "${{ inputs.include_docker }}" 24
 
       - name: Rename firmware as MzWrt
         shell: bash
@@ -119,8 +115,8 @@ jobs:
           - 单网口模式：DHCP 客户端
           - 用户名：root
           - 默认密码：无
-          - SSH 标识：MzWrt by Mr.Zhang
-          - LuCI 固件签名：ImmortalWrt ${{ inputs.luci_version }} By Mr.Zhang
+          - SSH 标识：Mz.Wrt
+          - LuCI 固件签名：Mz.Wrt ${{ inputs.luci_version }} by Mr.Zhang
           - 默认插件：iStore、OpenClash、PassWall、TurboACC、Argon、分区扩容
           EOF
 
