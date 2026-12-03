@@ -6,12 +6,12 @@ on:
       luci_version:
         description: "选择 ImmortalWrt 25.12 版本"
         required: true
-        default: "25.12.0"
+        default: "25.12.1"
         type: choice
         options:
-          - 25.12.0-rc1
-          - 25.12.0-rc2
           - 25.12.0
+          - 25.12.1
+          - 25.12.2
       custom_router_ip:
         description: "多网口设备的 LAN 管理地址；单网口设备自动使用 DHCP"
         required: true
