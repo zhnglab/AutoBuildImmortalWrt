@@ -43,5 +43,5 @@ cat > /etc/banner <<'ART'
      |_|  |_||_|    (_)|_____|
 
 ART
-printf '      %s\n      OpenWrt powered firmware for daily routing\n      ------------------------------------------\n' "$description" >> /etc/banner
+printf '      %s\n      ImmortalWrt powered firmware for daily routing\n      ------------------------------------------\n' "$description" >> /etc/banner
 
