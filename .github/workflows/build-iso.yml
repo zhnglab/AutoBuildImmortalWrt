@@ -127,6 +127,9 @@ jobs:
           immortalwrt/imagebuilder:x86-64-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
          
 
+      - name: Verify MzWrt packages
+        run: sh shell/check-mzwrt-manifest.sh bin/targets/x86/64 full "${{ inputs.include_docker }}" 24
+
       - name: ✅ 复制固件到根目录
         run: |
           cp ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz ${{ github.workspace }}
