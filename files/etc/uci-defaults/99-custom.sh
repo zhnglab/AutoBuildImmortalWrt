@@ -17,8 +17,6 @@ else
     exit 1
 fi
 
-uci set firewall.@zone[1].input='ACCEPT'
-
 uci add dhcp domain
 uci set "dhcp.@domain[-1].name=time.android.com"
 uci set "dhcp.@domain[-1].ip=203.107.6.88"
