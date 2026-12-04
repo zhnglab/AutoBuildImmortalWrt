@@ -1,4 +1,11 @@
 #!/bin/sh
+
+# ImmortalWrt restores kept configuration before uci-defaults and removes
+# the restore archive later in boot. Retire these factory defaults on upgrade.
+if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
+    exit 0
+fi
+
 # 该脚本为immortalwrt首次启动时 运行的脚本 即 /etc/uci-defaults/99-custom.sh 也就是说该文件在路由器内 重启后消失 只运行一次
 # 设置默认防火墙规则，方便虚拟机首次访问 WebUI
 LOGFILE="/etc/config/uci-defaults-log.txt"

@@ -1,5 +1,17 @@
 #!/bin/sh
 
+# ImmortalWrt restores kept configuration before uci-defaults and removes
+# the restore archive later in boot. Retire these factory defaults on upgrade.
+if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
+    exit 0
+fi
+
+# Some non-x86 workflows only include the uci-defaults directory.
+if [ -r /lib/mzwrt/x86-network-defaults.sh ]; then
+    . /lib/mzwrt/x86-network-defaults.sh || exit 1
+    mzwrt_x86_network_defaults || exit 1
+fi
+
 LOGFILE="/etc/config/uci-defaults-log.txt"
 echo "Starting MzWrt defaults at $(date)" >> "$LOGFILE"
 
@@ -16,7 +28,6 @@ else
     echo "PPPoE settings file not found. Skipping." >> "$LOGFILE"
 fi
 
-# Leave WAN/LAN devices to ImmortalWrt board defaults and Plan B.
 # Apply a management address only when the existing LAN is static.
 if [ "$(uci -q get network.lan.proto)" = static ]; then
     CUSTOM_IP=$(cat /etc/config/custom_router_ip.txt 2>/dev/null)
