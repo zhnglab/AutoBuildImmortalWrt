@@ -1,18 +1,9 @@
 #!/bin/sh
-# Apply to ImmortalWrt feeds only, retaining the release and architecture paths.
+# ImmortalWrt branding and QuickStart source UI policy.
 [ -r /etc/openwrt_release ] || exit 0
 . /etc/openwrt_release
 [ "$DISTRIB_ID" = ImmortalWrt ] || exit 0
-for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
-    [ -f "$feeds" ] || continue
-    tmp=$(mktemp "$feeds.XXXXXX") || exit 1
-    if awk '{ gsub("https://downloads[.]immortalwrt[.]org", "https://mirrors.cernet.edu.cn/immortalwrt"); gsub("https://mirrors[.]vsean[.]net/openwrt", "https://mirrors.cernet.edu.cn/immortalwrt"); print }' "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
-        :
-    else
-        rm -f "$tmp"
-        exit 1
-    fi
-done
+# Keep the ImageBuilder's official feeds unchanged.
 # The display version comes from the actual firmware release.
 [ -n "$DISTRIB_RELEASE" ] || exit 1
 description="Mz.Wrt $DISTRIB_RELEASE by Mr.Zhang (ImmortalWrt)"
@@ -32,3 +23,58 @@ for release in /etc/openwrt_release /usr/lib/os-release; do
         exit 1
     fi
 done
+
+# QuickStart's source checker/switcher assumes upstream OpenWrt feeds.
+# Suppress only that warning/UI; keep DNS and connectivity failure handling.
+js=/www/luci-static/quickstart/index.js
+if [ -f "$js" ] && ! grep -q 'mzwrt-source-ui-disabled' "$js"; then
+    if ! grep -q '"softSourceFailed"' "$js" ||
+       ! grep -q 'SoftSource:{POST(' "$js" ||
+       ! grep -q 'backgroundColor:"#fbf5fa"' "$js"; then
+        echo "Mz.Wrt: unknown QuickStart source UI; patch not applied" >&2
+        exit 1
+    fi
+    tmp=$(mktemp "$js.XXXXXX") || exit 1
+    if sed \
+        -e 's/"softSourceFailed"/"netSuccess"/g' \
+        -e 's/SoftSource:{POST(\([^)]*\)){/SoftSource:{POST(\1){return Promise.reject(new Error("QuickStart source switching is disabled"));/' \
+        -e 's/backgroundColor:"#fbf5fa"/backgroundColor:"#fbf5fa",display:"none"/g' \
+        -e 's/class:"btn-pink",onClick:[A-Za-z_$][A-Za-z0-9_$]*/class:"btn-pink",disabled:!0/g' \
+        "$js" > "$tmp" &&
+        printf '\n/* mzwrt-source-ui-disabled */\n' >> "$tmp" &&
+        chmod 644 "$tmp" && mv "$tmp" "$js"; then
+        :
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+
+# Also block QuickStart source APIs in the LuCI proxy, including old cached UI.
+proxy=/usr/lib/lua/luci/controller/istore_backend.lua
+if [ -f "$proxy" ] && ! grep -q 'mzwrt-source-api-disabled' "$proxy"; then
+    grep -q '^function istore_backend()' "$proxy" || exit 1
+    tmp=$(mktemp "$proxy.XXXXXX") || exit 1
+    if awk '
+        /^function istore_backend\(\)/ {
+            print
+            print "  -- mzwrt-source-api-disabled"
+            print "  local uri = http.getenv(\"REQUEST_URI\") or \"\""
+            print "  if uri:match(\"/guide/soft%-source/\") then"
+            print "    http.status(403, \"Forbidden\")"
+            print "    http.prepare_content(\"application/json\")"
+            print "    http.write_json({success=1, error=\"QuickStart source switching is disabled\"})"
+            print "    return"
+            print "  end"
+            next
+        }
+        { print }
+    ' "$proxy" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$proxy"; then
+        :
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json /tmp/luci-modulecache/* 2>/dev/null
+exit 0
