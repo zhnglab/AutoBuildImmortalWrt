@@ -7,6 +7,36 @@ if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
 fi
 
 # 该脚本为immortalwrt首次启动时 运行的脚本 即 /etc/uci-defaults/99-custom.sh 也就是说该文件在路由器内 重启后消失 只运行一次
+# Wireless images mount this directory directly, so configure their feeds here.
+if [ -r /etc/openwrt_release ]; then
+    . /etc/openwrt_release
+    if [ "$DISTRIB_ID" = ImmortalWrt ]; then
+        if ! uci -q get 'system.@imm_init[0]' >/dev/null; then
+            uci add system imm_init >/dev/null || exit 1
+        fi
+        if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+            mirror_key=apk_mirror
+        else
+            mirror_key=opkg_mirror
+        fi
+        uci set "system.@imm_init[0].$mirror_key=https://mirrors.cernet.edu.cn/immortalwrt" &&
+            uci commit system || exit 1
+        for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
+            [ -f "$feeds" ] || continue
+            tmp=$(mktemp "$feeds.XXXXXX") || exit 1
+            if sed \
+                -e 's|https://downloads.immortalwrt.org|https://mirrors.cernet.edu.cn/immortalwrt|g' \
+                -e 's|https://mirrors.vsean.net/openwrt|https://mirrors.cernet.edu.cn/immortalwrt|g' \
+                "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
+                :
+            else
+                rm -f "$tmp"
+                exit 1
+            fi
+        done
+    fi
+fi
+
 LOGFILE="/etc/config/uci-defaults-log.txt"
 # 设置主机名映射，解决安卓原生 TV 无法联网的问题
 uci add dhcp domain

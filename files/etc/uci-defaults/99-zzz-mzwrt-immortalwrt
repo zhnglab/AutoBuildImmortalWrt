@@ -12,7 +12,7 @@ fi
 # Keep any restored software-source configuration during a retained upgrade.
 if [ ! -f /etc/.mzwrt-preserved-config ]; then
     # Upstream Chinese defaults rewrite official feeds before this script runs.
-    # Pin their mirror preference and restore only the recognized mirror prefixes.
+    # Pin the ImmortalWrt mirror and rewrite only recognized distribution prefixes.
     if ! uci -q get 'system.@imm_init[0]' >/dev/null; then
         uci add system imm_init >/dev/null || exit 1
     fi
@@ -21,14 +21,14 @@ if [ ! -f /etc/.mzwrt-preserved-config ]; then
     else
         mirror_key=opkg_mirror
     fi
-    uci set "system.@imm_init[0].$mirror_key=https://downloads.immortalwrt.org" &&
+    uci set "system.@imm_init[0].$mirror_key=https://mirrors.cernet.edu.cn/immortalwrt" &&
         uci commit system || exit 1
     for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
         [ -f "$feeds" ] || continue
         tmp=$(mktemp "$feeds.XXXXXX") || exit 1
         if sed \
-            -e 's|https://mirrors.vsean.net/openwrt|https://downloads.immortalwrt.org|g' \
-            -e 's|https://mirrors.cernet.edu.cn/immortalwrt|https://downloads.immortalwrt.org|g' \
+            -e 's|https://downloads.immortalwrt.org|https://mirrors.cernet.edu.cn/immortalwrt|g' \
+            -e 's|https://mirrors.vsean.net/openwrt|https://mirrors.cernet.edu.cn/immortalwrt|g' \
             "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
             :
         else
