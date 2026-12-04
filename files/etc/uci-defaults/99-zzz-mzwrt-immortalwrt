@@ -75,6 +75,71 @@ if [ -f "$js" ] && ! grep -q 'mzwrt-source-ui-disabled' "$js"; then
 fi
 
 
+
+# Replace only QuickStart's legacy feed-signature curl probe with connectivity.
+# PATH is private to its procd process; apk/opkg and other services use real curl.
+probe_dir=/usr/libexec/mzwrt-quickstart/bin
+if [ -x /usr/sbin/quickstart ] && [ -f /etc/init.d/quickstart ]; then
+    mkdir -p "$probe_dir" || exit 1
+    cat > "$probe_dir/curl" <<'MZWRT_CURL'
+#!/bin/sh
+# Known QuickStart 0.11/0.13 source probe: nine arguments, including the URL.
+if [ "$#" -eq 9 ] &&
+   [ "$1" = --fail ] && [ "$2" = --show-error ] &&
+   [ "$3" = --max-time ] && [ "$4" = 5 ] &&
+   [ "$5" = -o ] && [ "$6" = /dev/null ] &&
+   [ "$7" = -s ] && [ "$8" = -L ]; then
+    case "$9" in
+        http://*/base/Packages.sig|https://*/base/Packages.sig|http://*/base/packages.adb.asc|https://*/base/packages.adb.asc)
+            # Any HTTP response proves transport connectivity. No feed URL is used.
+            for target in http://www.baidu.com/ http://www.qq.com/; do
+                /usr/bin/curl --head --silent --connect-timeout 2 --max-time 3 \
+                    --output /dev/null "$target" && exit 0
+            done
+            exit 7
+            ;;
+    esac
+fi
+exec /usr/bin/curl "$@"
+MZWRT_CURL
+    chmod 755 "$probe_dir/curl" || exit 1
+    init=/etc/init.d/quickstart
+    if ! grep -q 'mzwrt-network-only-path' "$init"; then
+        grep -q 'procd_set_param command .*quickstart' "$init" || exit 1
+        tmp=$(mktemp "$init.XXXXXX") || exit 1
+        if awk '
+            { print }
+            /procd_set_param command .*quickstart/ {
+                print "    # mzwrt-network-only-path"
+                print "    procd_set_param env PATH=/usr/libexec/mzwrt-quickstart/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            }
+        ' "$init" > "$tmp" && chmod 755 "$tmp" && mv "$tmp" "$init"; then
+            :
+        else
+            rm -f "$tmp"
+            exit 1
+        fi
+    fi
+fi
+
+# The legacy backend calls the replacement connectivity failure softSourceFailed.
+# Translate that status at the API boundary, keeping DNS failure separate.
+if [ -f "$js" ] && ! grep -q 'mzwrt-network-only-v1' "$js"; then
+    grep -Eq 'Status:\{GET\(\)\{return [A-Za-z_$][A-Za-z0-9_$]*\("/u/network/status/",\{method:"GET"\}\)\}\}' "$js" || {
+        echo "Mz.Wrt: unknown QuickStart network status API; patch not applied" >&2
+        exit 1
+    }
+    tmp=$(mktemp "$js.XXXXXX") || exit 1
+    if sed 's|Status:{GET(){return \([A-Za-z_$][A-Za-z0-9_$]*\)("/u/network/status/",{method:"GET"})}}|Status:{GET(){return \1("/u/network/status/",{method:"GET"}).then(function(v){if(v\&\&v.data\&\&v.data.result\&\&v.data.result.networkInfo==="softSourceFailed"){v.data.result.networkInfo="netFailed"}return v})}}|g' "$js" > "$tmp" &&
+        printf '\n/* mzwrt-network-only-v1 */\n' >> "$tmp" &&
+        chmod 644 "$tmp" && mv "$tmp" "$js"; then
+        :
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+
 # Change the asset URL when patched content changes; package version is unchanged.
 # Otherwise browsers can keep the unpatched module from a previous firmware.
 if [ -f "$js" ]; then
