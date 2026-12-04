@@ -1,0 +1,34 @@
+#!/bin/sh
+# Apply to ImmortalWrt feeds only, retaining the release and architecture paths.
+[ -r /etc/openwrt_release ] || exit 0
+. /etc/openwrt_release
+[ "$DISTRIB_ID" = ImmortalWrt ] || exit 0
+for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
+    [ -f "$feeds" ] || continue
+    tmp=$(mktemp "$feeds.XXXXXX") || exit 1
+    if awk '{ gsub("https://downloads[.]immortalwrt[.]org", "https://mirrors.cernet.edu.cn/immortalwrt"); gsub("https://mirrors[.]vsean[.]net/openwrt", "https://mirrors.cernet.edu.cn/immortalwrt"); print }' "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
+        :
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+done
+# The display version comes from the actual firmware release.
+[ -n "$DISTRIB_RELEASE" ] || exit 1
+description="Mz.Wrt $DISTRIB_RELEASE by Mr.Zhang (ImmortalWrt)"
+for release in /etc/openwrt_release /usr/lib/os-release; do
+    [ -f "$release" ] || continue
+    real=$(readlink -f "$release") || exit 1
+    tmp=$(mktemp "$real.XXXXXX") || exit 1
+    if awk -v desc="$description" '
+        /^DISTRIB_DESCRIPTION=/ { print "DISTRIB_DESCRIPTION=\"" desc "\""; next }
+        /^PRETTY_NAME=/ { print "PRETTY_NAME=\"" desc "\""; next }
+        /^OPENWRT_RELEASE=/ { print "OPENWRT_RELEASE=\"" desc "\""; next }
+        { print }
+    ' "$real" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$real"; then
+        :
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+done
