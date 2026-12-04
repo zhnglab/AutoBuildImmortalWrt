@@ -19,6 +19,26 @@ fi
 # Apply roles only to ordinary Ethernet ports. Preserve switch/VLAN topologies.
 configure_ports() {
     local path port ports count wan bridge section member pool key
+    # R6S has a board-defined WAN eth2 and LAN eth0/eth1.
+    # Preserve its native port mapping; only apply address and optional PPPoE.
+    case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+        friendlyarm,nanopi-r6s)
+            [ "$(uci -q get network.lan)" = interface ] || return 1
+            CUSTOM_IP=$(cat /etc/config/custom_router_ip.txt 2>/dev/null)
+            uci set network.lan.proto=static &&
+                uci set "network.lan.ipaddr=${CUSTOM_IP:-192.168.88.1}" &&
+                uci set network.lan.netmask=255.255.255.0 || return 1
+            if [ "$enable_pppoe" = "yes" ]; then
+                uci set network.wan.proto=pppoe &&
+                uci set "network.wan.username=$pppoe_account" &&
+                uci set "network.wan.password=$pppoe_password" &&
+                uci set network.wan.peerdns=1 &&
+                uci set network.wan.auto=1 &&
+                uci set network.wan6.proto=none || return 1
+            fi
+            return 0
+            ;;
+    esac
     ports=""
     count=0
     for path in /sys/class/net/*; do
