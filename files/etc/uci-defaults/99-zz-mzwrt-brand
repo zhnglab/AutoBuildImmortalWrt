@@ -1,19 +1,28 @@
 #!/bin/sh
+# Remember a retained upgrade even if a later metadata step needs to retry
+# after ImmortalWrt removes its restore archive.
+if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
+    touch /etc/.mzwrt-preserved-config || exit 1
+fi
+
 # LuCI and SSH use the release built into this image. Keep the distribution ID and revision.
 . /etc/openwrt_release
 version=${DISTRIB_RELEASE:-}
 [ -n "$version" ] || exit 1
 description="Mz.Wrt $version by Mr.Zhang"
-uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
+# Apply user settings on a clean install only. Release text is image metadata.
+if [ ! -f /etc/.mzwrt-preserved-config ]; then
+    uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
 
-sed -i 's|^root:[^:]*:|root:$1$mzwrt888$wmOqyW6gvmkC5S/VRQnKl.:|' /etc/shadow || exit 1
+    sed -i 's|^root:[^:]*:|root:$1$mzwrt888$wmOqyW6gvmkC5S/VRQnKl.:|' /etc/shadow || exit 1
 
-# Set the factory SSID on access points.
-for iface in $(uci -q show wireless | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
-    [ "$(uci -q get "$iface.mode")" = ap ] || continue
-    uci set "$iface.ssid=MzWrt" || exit 1
-done
-[ ! -f /etc/config/wireless ] || uci commit wireless || exit 1
+    # Set the factory SSID on access points.
+    for iface in $(uci -q show wireless | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
+        [ "$(uci -q get "$iface.mode")" = ap ] || continue
+        uci set "$iface.ssid=MzWrt" || exit 1
+    done
+    [ ! -f /etc/config/wireless ] || uci commit wireless || exit 1
+fi
 
 # Use an atomic replacement of the real file, preserving release-file symlinks.
 update_release() {

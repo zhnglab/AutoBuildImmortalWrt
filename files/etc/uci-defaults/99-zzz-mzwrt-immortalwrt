@@ -1,33 +1,43 @@
 #!/bin/sh
+# Remember a retained upgrade even if a later metadata step needs to retry
+# after ImmortalWrt removes its restore archive.
+if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
+    touch /etc/.mzwrt-preserved-config || exit 1
+fi
+
 # ImmortalWrt branding and QuickStart source UI policy.
 [ -r /etc/openwrt_release ] || exit 0
 . /etc/openwrt_release
 [ "$DISTRIB_ID" = ImmortalWrt ] || exit 0
-# Upstream Chinese defaults rewrite official feeds before this script runs.
-# Pin their mirror preference and restore only the recognized mirror prefixes.
-if ! uci -q get 'system.@imm_init[0]' >/dev/null; then
-    uci add system imm_init >/dev/null || exit 1
-fi
-if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
-    mirror_key=apk_mirror
-else
-    mirror_key=opkg_mirror
-fi
-uci set "system.@imm_init[0].$mirror_key=https://downloads.immortalwrt.org" &&
-    uci commit system || exit 1
-for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
-    [ -f "$feeds" ] || continue
-    tmp=$(mktemp "$feeds.XXXXXX") || exit 1
-    if sed \
-        -e 's|https://mirrors.vsean.net/openwrt|https://downloads.immortalwrt.org|g' \
-        -e 's|https://mirrors.cernet.edu.cn/immortalwrt|https://downloads.immortalwrt.org|g' \
-        "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
-        :
-    else
-        rm -f "$tmp"
-        exit 1
+# Keep any restored software-source configuration during a retained upgrade.
+if [ ! -f /etc/.mzwrt-preserved-config ]; then
+    # Upstream Chinese defaults rewrite official feeds before this script runs.
+    # Pin their mirror preference and restore only the recognized mirror prefixes.
+    if ! uci -q get 'system.@imm_init[0]' >/dev/null; then
+        uci add system imm_init >/dev/null || exit 1
     fi
-done
+    if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+        mirror_key=apk_mirror
+    else
+        mirror_key=opkg_mirror
+    fi
+    uci set "system.@imm_init[0].$mirror_key=https://downloads.immortalwrt.org" &&
+        uci commit system || exit 1
+    for feeds in /etc/apk/repositories.d/distfeeds.list /etc/opkg/distfeeds.conf; do
+        [ -f "$feeds" ] || continue
+        tmp=$(mktemp "$feeds.XXXXXX") || exit 1
+        if sed \
+            -e 's|https://mirrors.vsean.net/openwrt|https://downloads.immortalwrt.org|g' \
+            -e 's|https://mirrors.cernet.edu.cn/immortalwrt|https://downloads.immortalwrt.org|g' \
+            "$feeds" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$feeds"; then
+            :
+        else
+            rm -f "$tmp"
+            exit 1
+        fi
+    done
+fi
+
 # The display version comes from the actual firmware release.
 [ -n "$DISTRIB_RELEASE" ] || exit 1
 description="Mz.Wrt $DISTRIB_RELEASE by Mr.Zhang (ImmortalWrt)"

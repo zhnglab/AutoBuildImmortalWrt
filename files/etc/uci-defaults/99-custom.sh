@@ -1,5 +1,11 @@
 #!/bin/sh
 
+# ImmortalWrt restores kept configuration before uci-defaults and removes
+# the restore archive later in boot. Retire these factory defaults on upgrade.
+if [ -f /sysupgrade.tgz ] || [ -f /tmp/sysupgrade.tar ]; then
+    exit 0
+fi
+
 LOGFILE="/etc/config/uci-defaults-log.txt"
 echo "Starting MzWrt defaults at $(date)" >> "$LOGFILE"
 
