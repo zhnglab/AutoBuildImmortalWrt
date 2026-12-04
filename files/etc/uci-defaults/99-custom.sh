@@ -15,8 +15,6 @@ fi
 LOGFILE="/etc/config/uci-defaults-log.txt"
 echo "Starting MzWrt defaults at $(date)" >> "$LOGFILE"
 
-uci set firewall.@zone[1].input='ACCEPT'
-
 uci add dhcp domain
 uci set "dhcp.@domain[-1].name=time.android.com"
 uci set "dhcp.@domain[-1].ip=203.107.6.88"
