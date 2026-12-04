@@ -6,6 +6,12 @@ version=${DISTRIB_RELEASE:-}
 description="Mz.Wrt $version by Mr.Zhang"
 uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
 
+# Apply the requested Argon Light default using the installed theme configuration.
+if [ -f /etc/config/argon ]; then
+    uci set 'argon.@global[0].mode=light' && uci commit argon || exit 1
+    uci set 'luci.main.mediaurlbase=/luci-static/argon' && uci commit luci || exit 1
+fi
+
 sed -i 's|^root:[^:]*:|root:$1$mzwrt888$wmOqyW6gvmkC5S/VRQnKl.:|' /etc/shadow || exit 1
 
 # Set the factory SSID on access points.
