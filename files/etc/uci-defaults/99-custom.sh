@@ -19,10 +19,13 @@ fi
 # Apply roles only to ordinary Ethernet ports. Preserve switch/VLAN topologies.
 configure_ports() {
     local path port ports count wan bridge section member pool key
-    # R6S has a board-defined WAN eth2 and LAN eth0/eth1.
-    # Preserve its native port mapping; only apply address and optional PPPoE.
-    case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
-        friendlyarm,nanopi-r6s)
+    # Only x86 uses automatic physical port counting. Other boards retain
+    # their ImmortalWrt board-defined WAN/LAN assignment.
+    local target
+    target=$( . /etc/openwrt_release 2>/dev/null; printf '%s' "$DISTRIB_TARGET" )
+    case "$target" in
+        x86/*) ;;
+        *)
             [ "$(uci -q get network.lan)" = interface ] || return 1
             CUSTOM_IP=$(cat /etc/config/custom_router_ip.txt 2>/dev/null)
             uci set network.lan.proto=static &&
