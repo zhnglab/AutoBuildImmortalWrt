@@ -153,8 +153,8 @@ jobs:
 
       - name: ⏬ 同步 img-installer 项目 准备制作ISO
         run: |
-          git clone https://github.com/wukongdaily/img-installer.git
-          cd img-installer
+          git clone https://github.com/zhnglab/img-installer.git
+          git -C img-installer checkout --detach 467e9c0ec4f1a7575088d5a4a909f1156169dc83
 
       - name: Set executable permissions for scripts
         run: |
