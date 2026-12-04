@@ -529,7 +529,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Include Mz.Wrt first-boot branding
-        run: cp files/etc/uci-defaults/99-zz-mzwrt-brand files/etc/uci-defaults/99-zzz-mzwrt-immortalwrt glinet/
+        run: cp files/etc/uci-defaults/99-zz-mzwrt-brand files/etc/uci-defaults/99-zzz-mzwrt-immortalwrt files/etc/uci-defaults/99-zzzz-mzwrt-docker glinet/
 
       - name: Set executable permissions
         run: |
