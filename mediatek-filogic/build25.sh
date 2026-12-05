@@ -1,5 +1,14 @@
 #!/bin/bash
 source shell/apk-custom-packages.sh
+# This branch uses aarch64 Cortex-A53 APKs and the arm64 OpenClash core.
+# Reject known unsupported architectures and snapshot profiles before fetching packages.
+case "${CPU_FAMILY:-}" in
+    arm64) ;;
+    *) echo "此双插件分支目前仅支持 25.12 的 64 位 ARM 无线设备：${CPU_FAMILY:-未知架构}" >&2; exit 1 ;;
+esac
+case "${PROFILE:-}" in
+    glinet_gl-axt1800|glinet_gl-ax1800) echo "此机型使用 snapshot，双插件兼容性尚未验证" >&2; exit 1 ;;
+esac
 #echo "✅ 你选择了第三方软件包：$CUSTOM_PACKAGES"
 case "${CPU_FAMILY:-arm64}" in
     mt7621)
@@ -70,10 +79,8 @@ PACKAGES="$PACKAGES luci-i18n-filemanager-zh-cn"
 # 第三方软件包 合并
 # ======== shell/apk-custom-packages.sh =======
 PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
-# Dedicated N60 Pro build requested with both proxy frontends.
-if [ "$PROFILE" = netcore_n60-pro ]; then
-    PACKAGES="$PACKAGES luci-app-passwall luci-app-openclash"
-fi
+# This branch always builds both first-generation PassWall and OpenClash.
+PACKAGES="$PACKAGES luci-app-passwall luci-app-openclash"
 
 
 # 判断是否需要编译 Docker 插件
@@ -89,6 +96,7 @@ if echo "$PACKAGES" | grep -q "luci-app-openclash"; then
     # Download clash_meta
     META_URL="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz"
     wget -qO- $META_URL | tar xOvz > files/etc/openclash/core/clash_meta
+    [ -s files/etc/openclash/core/clash_meta ] || { echo "OpenClash core download failed" >&2; exit 1; }
     chmod +x files/etc/openclash/core/clash_meta
     # Download GeoIP and GeoSite
     wget -q https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -O files/etc/openclash/GeoIP.dat

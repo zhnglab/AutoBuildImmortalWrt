@@ -1,4 +1,6 @@
 #!/bin/bash
+echo "此双插件分支暂不支持 23.05 或 24.10，请使用兼容的 25.12 机型" >&2
+exit 1
 source shell/custom-packages.sh
 source shell/switch_repository.sh
 # 该文件实际为imagebuilder容器内的build.sh
