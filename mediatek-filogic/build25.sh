@@ -70,6 +70,10 @@ PACKAGES="$PACKAGES luci-i18n-filemanager-zh-cn"
 # 第三方软件包 合并
 # ======== shell/apk-custom-packages.sh =======
 PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
+# Dedicated N60 Pro build requested with both proxy frontends.
+if [ "$PROFILE" = netcore_n60-pro ]; then
+    PACKAGES="$PACKAGES luci-app-passwall luci-app-openclash"
+fi
 
 
 # 判断是否需要编译 Docker 插件
