@@ -14,6 +14,12 @@ description="Mz.Wrt $version by Mr.Zhang"
 if [ ! -f /etc/.mzwrt-preserved-config ]; then
     uci set 'system.@system[0].hostname=Mz.Wrt' && uci commit system || exit 1
 
+    # Select the requested light Argon theme on clean installations.
+    if [ -f /etc/config/argon ]; then
+        uci set 'argon.@global[0].mode=light' && uci commit argon || exit 1
+        uci set 'luci.main.mediaurlbase=/luci-static/argon' && uci commit luci || exit 1
+    fi
+
     sed -i 's|^root:[^:]*:|root:$1$mzwrt123$ZM7sOTpzPsoECWzbe5Xpl0:|' /etc/shadow || exit 1
 
     # Wi-Fi interfaces may be detected after uci-defaults runs. Configure the

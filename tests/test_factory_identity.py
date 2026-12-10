@@ -9,6 +9,7 @@ class IdentityTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             b=Path(d)
             for p in ['etc/config','lib/wifi','usr/lib','bin','tmp']:(b/p).mkdir(parents=True,exist_ok=True)
+            (b/'etc/config/argon').write_text('config global\n')
             (b/'etc/openwrt_release').write_text("DISTRIB_RELEASE='25.12.2'\n")
             (b/'etc/shadow').write_text('root:oldhash:1:0:99999:7:::\n')
             template='set ${si}.ssid=\'${defaults?.ssid || "ImmortalWrt"}\'\n'
@@ -35,6 +36,10 @@ class IdentityTest(unittest.TestCase):
     def test_existing_ap_uses_requested_ssid(self):
         _,_,calls=self.run_case('existing')
         self.assertIn('wireless.default_radio0.ssid=Mz.Wrt',calls)
+    def test_clean_install_sets_argon_light(self):
+        _,_,calls=self.run_case('none')
+        self.assertIn('argon.@global[0].mode=light',calls)
+        self.assertIn('luci.main.mediaurlbase=/luci-static/argon',calls)
     def test_kept_config_is_not_rewritten(self):
         template,shadow,calls=self.run_case('existing',preserved=True)
         self.assertIn('ImmortalWrt',template)
