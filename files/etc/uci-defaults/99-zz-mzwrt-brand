@@ -20,12 +20,19 @@ if [ ! -f /etc/.mzwrt-preserved-config ]; then
         uci set 'luci.main.mediaurlbase=/luci-static/argon' && uci commit luci || exit 1
     fi
 
-    sed -i 's|^root:[^:]*:|root:$1$mzwrt888$wmOqyW6gvmkC5S/VRQnKl.:|' /etc/shadow || exit 1
+    sed -i 's|^root:[^:]*:|root:$1$mzwrt123$ZM7sOTpzPsoECWzbe5Xpl0:|' /etc/shadow || exit 1
 
-    # Set the factory SSID on access points.
+    # Wi-Fi interfaces may be detected after uci-defaults runs. Configure the
+    # stock detector as well, so late-created APs receive the same factory SSID.
+    wifi_detector=/lib/wifi/mac80211.uc
+    if [ -f "$wifi_detector" ] && grep -Fq 'defaults?.ssid || "ImmortalWrt"' "$wifi_detector"; then
+        sed -i 's/defaults?\.ssid || "ImmortalWrt"/"Mz.Wrt"/g' "$wifi_detector" || exit 1
+    fi
+
+    # Apply the factory SSID to APs already generated at this point.
     for iface in $(uci -q show wireless | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
         [ "$(uci -q get "$iface.mode")" = ap ] || continue
-        uci set "$iface.ssid=MzWrt" || exit 1
+        uci set "$iface.ssid=Mz.Wrt" || exit 1
     done
     [ ! -f /etc/config/wireless ] || uci commit wireless || exit 1
 fi
