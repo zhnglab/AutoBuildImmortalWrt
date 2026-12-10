@@ -9,13 +9,7 @@ fi
 LOGFILE="/etc/config/uci-defaults-log.txt"
 echo "Starting MzWrt defaults at $(date)" >> "$LOGFILE"
 
-# Set the requested default root password on first boot.
-if printf '%s\n' 'root:888888' | chpasswd; then
-    echo "Default root password configured." >> "$LOGFILE"
-else
-    echo "Failed to configure default root password." >> "$LOGFILE"
-    exit 1
-fi
+# Default root credentials are configured by 99-zz-mzwrt-brand.
 
 uci add dhcp domain
 uci set "dhcp.@domain[-1].name=time.android.com"
