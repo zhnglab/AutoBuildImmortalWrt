@@ -18,7 +18,7 @@ class IdentityTest(unittest.TestCase):
             uci.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MZ_TEST_LOG"\ncase "$*" in "-q show wireless") [ "$MZ_SSID" = existing ] && echo "wireless.default_radio0=wifi-iface" ;; "-q get wireless.default_radio0.mode") echo ap ;; esac\nexit 0\n')
             uci.chmod(0o755)
             sed=b/'bin/sed'
-            sed.write_text("#!/bin/sh\nif [ \"$1\" = -i ]; then shift; exec /usr/bin/sed -i '' \"$@\"; fi\nexec /usr/bin/sed \"$@\"\n")
+            sed.write_text("#!/bin/sh\nif [ \"$1\" = -i ]; then shift; exec /usr/bin/sed -i.mzwrt-test-backup \"$@\"; fi\nexec /usr/bin/sed \"$@\"\n")
             sed.chmod(0o755)
             script=SCRIPT.read_text()
             script=re.sub(r'(?<![\w./-])(/(?:etc/|tmp/|usr/lib/|lib/wifi/|sysupgrade\.tgz))',lambda m: str(b)+m[1],script)
