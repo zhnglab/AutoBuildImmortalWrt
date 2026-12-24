@@ -197,6 +197,11 @@ jobs:
           immortalwrt/imagebuilder:rockchip-armv8-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
         
     
+      - name: Verify transparent proxy dependencies
+        env:
+          MANIFEST_DIR: bin/targets/rockchip/armv8
+        run: sh shell/check-proxy-manifest.sh "$MANIFEST_DIR" auto
+
       - name: Create info
         run: |
           cat > ${{ github.workspace }}/router-info.md <<EOF
