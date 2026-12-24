@@ -2,6 +2,7 @@ import pathlib, subprocess, tempfile, unittest
 
 CHECK = pathlib.Path(__file__).resolve().parents[1] / 'shell/check-mzwrt-manifest.sh'
 BASE = ['luci-app-store', 'quickstart', 'luci-app-quickstart', 'luci-app-partexp', 'luci-theme-argon']
+BASE += 'firewall4 nftables-json ip-full dnsmasq-full kmod-nft-core kmod-nft-nat kmod-nf-nat kmod-nft-tproxy kmod-nf-tproxy kmod-nf-conntrack bash curl ca-bundle ruby ruby-yaml unzip luci-compat kmod-tun kmod-inet-diag ipt2socks kmod-nft-socket kmod-nf-socket kmod-nf-reject kmod-nf-reject6'.split()
 
 class ProxyManifestTests(unittest.TestCase):
     def run_check(self, packages, name='other-router'):

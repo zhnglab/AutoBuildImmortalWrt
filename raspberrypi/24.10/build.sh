@@ -128,6 +128,9 @@ fi
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Building image with the following packages:"
 echo "$PACKAGES"
 
+# Add runtime and Kconfig-only dependencies for selected proxy applications.
+PACKAGES=$(sh shell/select-proxy-packages.sh "$PACKAGES") || exit 1
+
 make image PROFILE=$PROFILE PACKAGES="$PACKAGES" FILES="/home/build/immortalwrt/files" ROOTFS_PARTSIZE=$ROOTSIZE
 
 if [ $? -ne 0 ]; then

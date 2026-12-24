@@ -1,0 +1,22 @@
+name: Test transparent proxy manifest checks
+on:
+  push:
+    paths:
+      - 'shell/**'
+      - 'tests/test_proxy*.py'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'shell/**'
+      - 'tests/test_proxy*.py'
+      - '.github/workflows/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Offline dependency regression tests
+        run: python3 -m unittest discover -s tests -v
