@@ -111,6 +111,11 @@ jobs:
          
 
      
+      - name: Verify transparent proxy dependencies
+        env:
+          MANIFEST_DIR: bin/targets/sunxi/cortexa53
+        run: sh shell/check-proxy-manifest.sh "$MANIFEST_DIR" both
+
       - name: Create info
         run: |
           if [ "${{ github.event.inputs.include_docker }}" == "yes" ]; then

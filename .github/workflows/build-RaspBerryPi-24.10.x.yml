@@ -115,6 +115,11 @@ jobs:
           done
           ls ${{ github.workspace }}/bin/targets/bcm27xx/${{ env.cpu }}
       
+      - name: Verify transparent proxy dependencies
+        env:
+          MANIFEST_DIR: bin/targets/bcm27xx/${{ env.cpu }}
+        run: sh shell/check-proxy-manifest.sh "$MANIFEST_DIR" both
+
       - name: Create info
         run: |
           if [ "${{ github.event.inputs.include_docker }}" == "yes" ]; then
